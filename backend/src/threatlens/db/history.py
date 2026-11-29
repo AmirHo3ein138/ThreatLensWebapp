@@ -70,3 +70,50 @@ class History:
                 "WHERE id=? AND status IN ('queued','running')",
                 (utcnow(), code, message, scan_id),
             )
+
+    @staticmethod
+    def _public(row, *, include_report=True):
+        if row is None:
+            return None
+        result = {
+            key: row[key]
+            for key in (
+                "id",
+                "ioc",
+                "ioc_type",
+                "status",
+                "submitted_at",
+                "started_at",
+                "finished_at",
+            )
+        }
+        result["error"] = (
+            {"code": row["error_code"], "message": row["error_message"]}
+            if row["error_code"]
+            else None
+        )
+        report = json.loads(row["report_json"]) if row["report_json"] else None
+        result["verdict"] = report["assessment"]["verdict"] if report else None
+        result["score"] = report["assessment"]["score"] if report else None
+        if include_report:
+            result["report"] = report
+        return result
+
+    def get(self, scan_id: str):
+        with self.connection() as db:
+            row = db.execute("SELECT * FROM scans WHERE id=?", (scan_id,)).fetchone()
+        return self._public(row)
+
+    def list(self, limit: int, offset: int):
+        with self.connection() as db:
+            total = db.execute("SELECT COUNT(*) FROM scans").fetchone()[0]
+            rows = db.execute(
+                "SELECT * FROM scans ORDER BY submitted_at DESC, id DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+        return {
+            "items": [self._public(row, include_report=False) for row in rows],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
