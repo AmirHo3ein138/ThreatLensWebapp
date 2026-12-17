@@ -9,7 +9,7 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $pythonExecutable = Join-Path $projectRoot '.venv/Scripts/python.exe'
 
 if (-not (Test-Path -LiteralPath $pythonExecutable)) {
-    throw 'Create the .venv and install backend dependencies as described in README.md.'
+    throw 'Create .venv and install the backend dependencies from backend/pyproject.toml.'
 }
 if (-not (Test-Path -LiteralPath (Join-Path $projectRoot 'threatlens-frontend/dist/index.html'))) {
     throw 'Run npm.cmd --prefix threatlens-frontend run build first.'
