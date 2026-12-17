@@ -152,7 +152,7 @@ class Scanner:
         self.cache.put(namespace, key, payload, self.config.context_ttl)
         return payload, {"cached": False, "fetched_at": utcnow()}
 
-    def scan(self, value, *, file=False, report_directory=None, refresh=False):
+    def scan(self, value, *, file=False, report_directory=None, refresh=False, local_only=False):
         started = time.monotonic()
         day = local_day()
         if refresh and self.config.offline:
@@ -160,6 +160,9 @@ class Scanner:
         file_info = calculate_file_hashes(value) if file else None
         ioc, ioc_type = normalize_ioc(file_info["sha256"] if file else value)
         context = local_context(ioc, ioc_type, self.organization)
+        if local_only:
+            context.external_allowed = False
+            context.warnings.append("External lookups disabled by the private network rule")
         if ioc_type == IOCType.DOMAIN and ioc.endswith(
             (".local", ".internal", ".localhost", ".lan", ".home", ".test", ".invalid")
         ):

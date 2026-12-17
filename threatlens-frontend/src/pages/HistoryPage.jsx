@@ -1,11 +1,9 @@
-import Card from '../components/ui/Card';
+import ScanList from '../components/ScanList';
 
 export default function HistoryPage() {
-  return (
-    <Card title="تاریخچه بررسی‌ها" subtitle="در انتظار پیاده‌سازی توسط نفر سوم">
-      <p style={{ color: 'var(--text-secondary)' }}>
-        فهرست بررسی‌های ذخیره‌شده و جست‌وجو بر اساس IP در این صفحه قرار می‌گیرد.
-      </p>
-    </Card>
-  );
+  return <div className="page">
+    <h1>تاریخچهٔ جست‌وجو</h1>
+    <p className="muted">با انتخاب هر ردیف، گزارش ذخیره‌شده در زمان همان بررسی را می‌بینید.</p>
+    <ScanList />
+  </div>;
 }
