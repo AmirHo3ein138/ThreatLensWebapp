@@ -4,11 +4,11 @@ ThreatLens is a Persian-language web application for investigating indicators of
 
 ## Why we built it
 
-A single alert can send a Security Operations Center (SOC) analyst to several portals to look up the same IP address, compare conflicting results and check who owns the network. When a teammate investigates the same indicator, the team may repeat that work and spend more of its API quota.
+A single alert can send a Security Operations Center (SOC) analyst to several portals to look up the same IP address, compare conflicting results and check who owns the network. When a teammate investigates the same indicator, the team may repeat that work and consume more of its API quota.
 
 ThreatLens began as a Python script to automate those checks. Our Software Design course project brings that workflow to the browser so analysts can review the evidence, recognize their own infrastructure and revisit past investigations.
 
-## Who it serves
+## Intended users
 
 SOC analysts and incident responders can use ThreatLens to triage alerts and document findings. Cybersecurity students can use it to explore how evidence quality, source coverage and network ownership affect an investigation.
 
@@ -21,9 +21,9 @@ SOC analysts and incident responders can use ThreatLens to triage alerts and doc
 - Reopen previous reports and export them as JSON or plain text.
 - Try three searches as a guest and continue with a local account.
 
-## Project goal
+## Project scope and long-term goal
 
-The current student prototype runs on a local computer. Our long-term goal is to develop a locally developed IOC search engine for private cybersecurity companies and public-sector security teams.
+The current student prototype runs on a local computer. Our long-term goal is to turn ThreatLens into a locally developed IOC search engine for private cybersecurity companies and public-sector security teams.
 
 ## Team
 
