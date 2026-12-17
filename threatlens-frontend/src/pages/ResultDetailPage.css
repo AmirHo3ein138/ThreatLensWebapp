@@ -1,0 +1,111 @@
+.report-overview { display: grid; grid-template-columns: minmax(200px, 16%) minmax(0, 1fr); direction: ltr; gap: 26px; }
+.report-overview > * { direction: rtl; background: var(--panel); border-radius: 7px; }
+.report-ring { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 18px 10px 20px; }
+.gauge { position: relative; width: clamp(120px, 9.5vw, 150px); }
+.gauge > svg { width: 100%; height: auto; display: block; fill: none; stroke: currentColor; stroke-width: 11; }
+.gauge .track { stroke: #344464; }
+.gauge-value { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; line-height: 1.15; gap: 4px; }
+.gauge-value strong { font-size: 41px; font-weight: 400; }
+.gauge-value span { font-size: 19px; color: var(--quiet); }
+.gauge-label { color: var(--quiet); text-align: center; margin-top: 12px; font-size: 14px; }
+.report-card { display: flex; flex-direction: column; }
+.report-top { background: var(--panel-alt); min-height: 69px; padding: 15px 26px; border-radius: 7px 7px 0 0; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.report-top h1 { font-size: 17px; display: flex; align-items: center; gap: 12px; }
+.report-top h1 svg { width: 23px; height: 23px; }
+.report-top .actions { white-space: nowrap; flex-shrink: 0; gap: 22px; }
+.downloads { position: relative; }
+.downloads > div { position: absolute; top: 34px; inset-inline-end: 0; z-index: 1; background: #273551; border: 1px solid #536385; min-width: 145px; box-shadow: 0 12px 30px #080e2166; border-radius: 4px; }
+.downloads a { display: block; padding: 10px 15px; }
+.downloads a:hover { background: #354566; }
+.report-data { flex: 1; display: flex; align-items: center; gap: 24px; padding: 28px; }
+.type-icon { width: 76px; height: 76px; display: flex; flex-direction: column; justify-content: center; align-items: center; background: var(--bg); border: 1px solid #435073; border-radius: 50%; font: 600 14px "Segoe UI", Tahoma, sans-serif; gap: 4px; flex-shrink: 0; }
+.type-icon svg { width: 28px; height: 28px; }
+.identity { flex: 1; min-width: 0; }
+.ioc-line { display: flex; gap: 7px; align-items: center; }
+.ioc-line .code { font-size: 17px; font-weight: 500; text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.tag { display: inline-flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+.tag svg { width: 14px; height: 14px; }
+.tag.cyan { background: #153941; }
+.tag.danger { background: #482e3d; color: #ff8c85; }
+.tag.safe { background: #173c3d; }
+.stat { display: grid; color: var(--quiet); gap: 4px; font-size: 14px; border-inline-start: 1px solid #445377; padding-inline-start: 24px; white-space: nowrap; }
+.stat strong { font-size: 15px; color: white; font-weight: 500; }
+.result .tabs { margin-top: 33px; gap: 4px; }
+.report-info { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 19px 22px; margin: 26px auto 20px; }
+.report-info > * { display: inline-flex; gap: 11px; align-items: center; }
+.report-info a { white-space: nowrap; color: #b6cbff; font-weight: 500; }
+.report-info > div svg { color: var(--cyan); }
+.summary-strip { background: var(--panel); display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px; padding: 20px 24px; border: 1px solid var(--border); }
+.summary-strip > div { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.table-head { border-block: 1px solid var(--border); margin-top: 10px; padding: 12px 18px; }
+.table-head .muted { font-size: 13px; }
+.provider-table { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); direction: ltr; }
+.provider { border-bottom: 1px solid var(--border); direction: ltr; }
+.provider summary { width: 100%; padding: 18px 20px; display: grid; grid-template-columns: minmax(110px, .75fr) 1.25fr 20px; gap: 12px; }
+.provider summary:hover { background: #20283e; }
+.provider summary > bdi { font: 500 16px "Segoe UI", Arial, sans-serif; }
+.provider summary > span { display: flex; direction: rtl; justify-self: start; gap: 10px; align-items: center; font-size: 15px; }
+.provider summary > span svg { width: 21px; height: 21px; }
+.toggle { color: #8496bc; }
+.provider[open] .toggle { transform: rotate(180deg); }
+.provider-detail { margin-inline: 18px; padding: 14px; font-size: 14px; background: var(--field); direction: rtl; overflow-wrap: anywhere; }
+.provider-detail .pairs { border: 0; margin-top: 10px; }
+.provider-detail .pairs > div { padding: 7px 0; }
+.pairs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 32px; border-top: 1px solid var(--border); }
+.pairs > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 15px 12px; border-bottom: 1px solid var(--border); }
+.pairs dt { color: var(--quiet); flex-shrink: 0; max-width: 48%; overflow-wrap: anywhere; }
+.pairs dd { overflow-wrap: anywhere; text-align: left; }
+.result h3 { margin: 26px 0 14px; }
+.advice { padding: 0; list-style: none; }
+.advice li { padding: 14px; border-bottom: 1px solid var(--border); color: #cdd9f2; }
+@media (max-width: 1170px) {
+  .report-data { gap: 15px; padding: 20px; }
+  .stat { padding-inline-start: 15px; }
+  .report-top { padding-inline: 18px; flex-wrap: wrap; gap: 13px; }
+  .report-overview { gap: 18px; grid-template-columns: 175px minmax(0,1fr); }
+  .report-top h1 { font-size: 16px; }
+  .provider summary { padding-inline: 12px; }
+  .provider summary > span { font-size: 14px; }
+  .provider-detail .pairs { grid-template-columns: 1fr; }
+}
+@media (max-width: 980px) {
+  .report-data { display: grid; grid-template-columns: 65px 1fr 1fr; }
+  .type-icon { width: 63px; height: 63px; grid-row: 1 / 3; }
+  .identity { grid-column: 2 / 4; }
+  .stat { border: 0; padding: 0; }
+  .stat strong { font-size: 13px; text-align: right; }
+  .provider-table, .pairs { grid-template-columns: 1fr; }
+  .summary-strip { gap: 14px; padding: 16px; }
+  .summary-strip > div { align-content: start; }
+  .summary-strip strong { width: 100%; }
+  .report-info { font-size: 14px; }
+  .provider summary { grid-template-columns: minmax(130px, .8fr) 1.2fr 20px; }
+}
+@media (max-width: 710px) {
+  .report-overview { grid-template-columns: 1fr; gap: 10px; }
+  .report-ring { flex-direction: row; gap: 20px; justify-content: start; padding: 12px 18px; }
+  .gauge { width: 72px; }
+  .gauge-value { gap: 1px; }
+  .gauge-value strong { font-size: 23px; }
+  .gauge-value span { font-size: 12px; }
+  .gauge-label { margin: 0; }
+  .report-top { padding: 14px 16px; }
+  .report-top h1 { font-size: 15px; }
+  .report-top .actions { font-size: 13px; width: 100%; justify-content: space-between; }
+  .report-data { padding: 16px; grid-template-columns: 1fr 1.4fr; }
+  .type-icon { display: none; }
+  .identity { grid-column: 1 / 3; }
+  .ioc-line .code { font-size: 15px; }
+  .result .tabs { margin-top: 11px; }
+  .result .tabs button { font-size: 13px; padding-inline: 11px; }
+  .report-info { font-size: 13px; padding: 13px; margin: 15px auto; flex-wrap: wrap; }
+  .summary-strip { grid-template-columns: 1fr; gap: 12px; font-size: 14px; }
+  .summary-strip strong { width: auto; }
+  .table-head { padding-inline: 5px; }
+  .provider summary { padding: 16px 3px; grid-template-columns: minmax(105px,.8fr) 1.2fr 16px; gap: 6px; }
+  .provider summary > bdi { font-size: 14px; }
+  .provider summary > span { font-size: 13px; gap: 5px; }
+  .provider summary > span svg { width: 17px; height: 17px; }
+  .provider-detail { margin: 0; }
+}
