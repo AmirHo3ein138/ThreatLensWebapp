@@ -1,0 +1,150 @@
+"""Local accounts and opaque browser credentials for the loopback web application."""
+
+import hashlib
+import hmac
+import secrets
+import sqlite3
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass
+from uuid import uuid4
+
+from threatlens.core.models import utcnow
+
+GUEST_LIMIT = 3
+SESSION_LIFETIME = 12 * 60 * 60
+GUEST_LIFETIME = 365 * 24 * 60 * 60
+
+
+def digest(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def password_hash(password: str, salt: str | None = None) -> str:
+    salt = salt or secrets.token_hex(16)
+    key = hashlib.scrypt(
+        password.encode(), salt=bytes.fromhex(salt), n=32768, r=8, p=3, maxmem=67108864
+    )
+    return f"{salt}:{key.hex()}"
+
+
+class SignInFailed(Exception):
+    pass
+
+
+class SignInThrottled(Exception):
+    pass
+
+
+class UsernameTaken(Exception):
+    pass
+
+
+class QuotaExceeded(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Identity:
+    guest: str
+    used: int
+    user_id: str | None = None
+    username: str | None = None
+
+    @property
+    def owner(self):
+        return "user:" + self.user_id if self.user_id else "guest:" + self.guest
+
+    def public(self):
+        return {
+            "username": self.username,
+            "free_limit": GUEST_LIMIT,
+            "free_remaining": None if self.user_id else GUEST_LIMIT - self.used,
+        }
+
+
+class Accounts:
+    def __init__(self, history):
+        self.history = history
+        self._attempts = deque()
+        self._lock = threading.Lock()
+        self._slots = threading.BoundedSemaphore(2)
+
+    def identify(self, guest_cookie, session_cookie):
+        """Return the identity and a new browser cookie only when one is needed."""
+        guest_hash = digest(guest_cookie or "")
+        new_cookie = None
+        with self.history.connection() as db:
+            row = db.execute("SELECT used FROM guests WHERE digest=?", (guest_hash,)).fetchone()
+            if row is None:
+                new_cookie = secrets.token_urlsafe(32)
+                guest_hash = digest(new_cookie)
+                db.execute("INSERT INTO guests(digest) VALUES(?)", (guest_hash,))
+            user = None
+            if session_cookie:
+                user = db.execute(
+                    "SELECT u.id,u.username FROM sessions s JOIN users u ON u.id=s.user_id "
+                    "WHERE s.digest=? AND s.expires_at>?",
+                    (digest(session_cookie), time.time()),
+                ).fetchone()
+        return Identity(
+            guest_hash,
+            row["used"] if row else 0,
+            user["id"] if user else None,
+            user["username"] if user else None,
+        ), new_cookie
+
+    def authenticate(self, actor, username, password, *, register):
+        now = time.time()
+        with self._lock:
+            while self._attempts and self._attempts[0][0] <= now - 300:
+                self._attempts.popleft()
+            if (
+                len(self._attempts) >= 60
+                or sum(
+                    name == username.lower() or guest == actor.guest
+                    for _, name, guest in self._attempts
+                )
+                >= 10
+            ):
+                raise SignInThrottled
+            self._attempts.append((now, username.lower(), actor.guest))
+
+        with self.history.connection() as db:
+            user = db.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        with self._slots:
+            if register:
+                hashed = password_hash(password)
+                user_id = str(uuid4())
+            else:
+                stored = user["password_hash"] if user else "00" * 16 + ":"
+                candidate = password_hash(password, stored.split(":")[0])
+                if not hmac.compare_digest(stored, candidate) or not user:
+                    raise SignInFailed
+                user_id = user["id"]
+                username = user["username"]
+
+        session = secrets.token_urlsafe(32)
+        with self.history.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if register:
+                try:
+                    db.execute(
+                        "INSERT INTO users VALUES(?,?,?,?)", (user_id, username, hashed, utcnow())
+                    )
+                except sqlite3.IntegrityError:
+                    raise UsernameTaken from None
+            # Transfer only the current guest's history. A later account on this
+            # browser cannot see a previous account's scans or annotations.
+            db.execute("UPDATE scans SET owner=? WHERE owner=?", ("user:" + user_id, actor.owner))
+            db.execute("DELETE FROM sessions WHERE expires_at<=?", (now,))
+            db.execute(
+                "INSERT INTO sessions VALUES(?,?,?)",
+                (digest(session), user_id, int(now) + SESSION_LIFETIME),
+            )
+        return Identity(actor.guest, actor.used, user_id, username), session
+
+    def logout(self, cookie):
+        with self.history.connection() as db:
+            db.execute("DELETE FROM sessions WHERE digest=?", (digest(cookie or ""),))
