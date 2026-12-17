@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from threatlens.core.models import utcnow
 
+
 class History:
     def __init__(self, path: Path):
         self.path = Path(path)
@@ -71,6 +72,15 @@ class History:
                 (utcnow(), code, message, scan_id),
             )
 
+    def interrupt_unfinished(self):
+        with self.connection() as db:
+            db.execute(
+                "UPDATE scans SET status='interrupted', finished_at=?, "
+                "error_code='interrupted', error_message=? "
+                "WHERE status IN ('queued','running')",
+                (utcnow(), "The application stopped before this scan completed. Retry the scan."),
+            )
+
     @staticmethod
     def _public(row, *, include_report=True):
         if row is None:
@@ -104,12 +114,24 @@ class History:
             row = db.execute("SELECT * FROM scans WHERE id=?", (scan_id,)).fetchone()
         return self._public(row)
 
-    def list(self, limit: int, offset: int):
+    @staticmethod
+    def _like_pattern(term: str) -> str:
+        # Escape LIKE wildcards so "_" and "%" in a search are matched literally.
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return f"%{escaped}%"
+
+    def list(self, limit: int, offset: int, query: str | None = None):
+        where, params = "", []
+        term = (query or "").strip()
+        if term:
+            where = " WHERE ioc LIKE ? ESCAPE '\\'"
+            params.append(self._like_pattern(term))
         with self.connection() as db:
-            total = db.execute("SELECT COUNT(*) FROM scans").fetchone()[0]
+            total = db.execute("SELECT COUNT(*) FROM scans" + where, params).fetchone()[0]
             rows = db.execute(
-                "SELECT * FROM scans ORDER BY submitted_at DESC, id DESC LIMIT ? OFFSET ?",
-                (limit, offset),
+                "SELECT * FROM scans" + where + " ORDER BY submitted_at DESC, id DESC "
+                "LIMIT ? OFFSET ?",
+                (*params, limit, offset),
             ).fetchall()
         return {
             "items": [self._public(row, include_report=False) for row in rows],
@@ -117,3 +139,10 @@ class History:
             "limit": limit,
             "offset": offset,
         }
+
+    def export(self, scan_id: str, format: str):
+        with self.connection() as db:
+            row = db.execute("SELECT * FROM scans WHERE id=?", (scan_id,)).fetchone()
+        if row is None or row["status"] != "completed":
+            return None
+        return row["report_json"] if format == "json" else row["report_text"]
