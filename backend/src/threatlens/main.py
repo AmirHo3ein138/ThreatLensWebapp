@@ -1,4 +1,4 @@
-"""Local FastAPI entry point: uvicorn threatlens.main:app --host 127.0.0.1."""
+"""Local FastAPI entry point: uvicorn threatlens.main:app --host 127.0.0.1 --no-proxy-headers."""
 
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -47,6 +47,12 @@ def create_app(*, config=None, scanner_factory=Scanner, queue_size=16, frontend_
 
     @application.middleware("http")
     async def local_origin(request: Request, call_next):
+        # Direct connections only. Uvicorn may already have rewritten the ASGI
+        # client address if launched manually with proxy support enabled.
+        if any(name in request.headers for name in ("forwarded", "x-forwarded-for", "x-real-ip")):
+            return JSONResponse(
+                {"detail": "Forwarded addresses are not supported."}, status_code=400
+            )
         origin = request.headers.get("origin")
         if origin:
             if origin.rstrip("/") != str(request.base_url).rstrip("/"):

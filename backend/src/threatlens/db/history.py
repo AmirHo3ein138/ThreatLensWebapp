@@ -17,9 +17,10 @@ class History:
         with self.connection() as db:
             db.execute("PRAGMA journal_mode=WAL")
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version > 2:
+            migrations = ("001_initial.sql", "002_accounts.sql", "003_guest_ips.sql")
+            if version > len(migrations):
                 raise ValueError("History database needs a newer application version")
-            for number, name in enumerate(("001_initial.sql", "002_accounts.sql"), start=1):
+            for number, name in enumerate(migrations, start=1):
                 if version < number:
                     migration = Path(__file__).parent / "migrations" / name
                     db.executescript(
@@ -48,7 +49,15 @@ class History:
                     "UPDATE guests SET used=used+1 WHERE digest=? AND used<?",
                     (actor.guest, GUEST_LIMIT),
                 )
-                if not charged.rowcount:
+                if not charged.rowcount or not actor.ip_digest:
+                    raise QuotaExceeded
+                # Both counters and the scan must commit together, even across browsers.
+                source = db.execute(
+                    "INSERT INTO guest_ips(digest,used) VALUES(?,1) "
+                    "ON CONFLICT(digest) DO UPDATE SET used=used+1 WHERE used<?",
+                    (actor.ip_digest, GUEST_LIMIT),
+                )
+                if not source.rowcount:
                     raise QuotaExceeded
             db.execute(
                 "INSERT INTO scans(id,ioc,ioc_type,owner,status,submitted_at) VALUES(?,?,?,?,?,?)",

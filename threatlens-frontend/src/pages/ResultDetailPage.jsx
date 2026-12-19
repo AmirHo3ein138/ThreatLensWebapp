@@ -186,7 +186,7 @@ function Report({ job, busy, submit, session, askLogin }) {
         onClick={() => setTab(key)}>{title}</button>)}
     </nav>
     <div className="report-info info">
-      <div><Info />{locked ? 'هر سه استعلام رایگان استفاده شد. برای استعلام بعدی وارد شوید.' :
+      <div><Info />{locked ? 'سهمیهٔ سه استعلام رایگان این مرورگر یا نشانی IP تمام شده است. برای استعلام بعدی وارد شوید.' :
         report.reused ? cacheText : !context.external_allowed ? 'طبق سیاست شبکه، آدرس برای منابع خارجی ارسال نشده است.' :
         counts.successful < counts.applicable ? 'پوشش منابع کامل نیست. نبود شواهد به معنی بی‌خطر بودن شاخص نیست.' :
         'این امتیاز از شواهد منابع به دست آمده و احتمال آماری مخرب بودن نیست.'}</div>

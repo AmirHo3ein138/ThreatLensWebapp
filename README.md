@@ -19,7 +19,7 @@ SOC analysts and incident responders can use ThreatLens to triage alerts and doc
 - Define personal network and cloud ranges alongside published provider ranges.
 - Reuse eligible results across accounts for 24 hours while keeping personal labels, notes and search history private.
 - Reopen previous reports and export them as JSON or plain text.
-- Try three searches as a guest and continue with a local account.
+- Guests can run up to three searches per browser and per source IP. Sign in to continue once either limit is reached.
 
 ## Project scope and long-term goal
 
