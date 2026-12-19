@@ -90,7 +90,9 @@ def identify(request: Request, response: Response):
     if submitting and not (request.cookies.get(BROWSER) or request.cookies.get(SESSION)):
         raise HTTPException(401, "Initialize your browser session first.")
     actor, browser = request.app.state.scans.accounts.identify(
-        request.cookies.get(BROWSER), request.cookies.get(SESSION)
+        request.cookies.get(BROWSER),
+        request.cookies.get(SESSION),
+        request.client.host if request.client else None,
     )
     if browser:
         set_cookie(request, response, BROWSER, browser, GUEST_LIFETIME)

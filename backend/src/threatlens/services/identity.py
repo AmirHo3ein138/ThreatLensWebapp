@@ -2,6 +2,8 @@
 
 import hashlib
 import hmac
+import ipaddress
+import os
 import secrets
 import sqlite3
 import threading
@@ -19,6 +21,36 @@ GUEST_LIFETIME = 365 * 24 * 60 * 60
 
 def digest(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _load_ip_key(history) -> bytes:
+    """Called while ScanService holds the exclusive data directory lock."""
+    path = history.path.parent / "guest-ip.key"
+    try:
+        key = path.read_bytes()
+    except FileNotFoundError:
+        with history.connection() as db:
+            if db.execute("SELECT 1 FROM guest_ips LIMIT 1").fetchone():
+                raise RuntimeError("Restore guest-ip.key from the history backup.") from None
+        key = secrets.token_bytes(32)
+        with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as file:
+            file.write(key)
+    if len(key) != 32:
+        raise RuntimeError("Invalid guest-ip.key. Restore the original key.")
+    return key
+
+
+def _ip_digest(key: bytes, peer: str | None) -> str | None:
+    try:
+        address = ipaddress.ip_address(peer or "")
+    except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    # The local app can be reached over either address family on the same host.
+    if address.is_loopback:
+        address = ipaddress.ip_address("127.0.0.1")
+    return hmac.new(key, address.packed, hashlib.sha256).hexdigest()
 
 
 def password_hash(password: str, salt: str | None = None) -> str:
@@ -51,6 +83,7 @@ class Identity:
     used: int
     user_id: str | None = None
     username: str | None = None
+    ip_digest: str | None = None
 
     @property
     def owner(self):
@@ -67,12 +100,14 @@ class Identity:
 class Accounts:
     def __init__(self, history):
         self.history = history
+        self._ip_key = _load_ip_key(history)
         self._attempts = deque()
         self._lock = threading.Lock()
         self._slots = threading.BoundedSemaphore(2)
 
-    def identify(self, guest_cookie, session_cookie):
+    def identify(self, guest_cookie, session_cookie, peer):
         """Return the identity and a new browser cookie only when one is needed."""
+        ip_digest = _ip_digest(self._ip_key, peer)
         guest_hash = digest(guest_cookie or "")
         new_cookie = None
         with self.history.connection() as db:
@@ -81,6 +116,11 @@ class Accounts:
                 new_cookie = secrets.token_urlsafe(32)
                 guest_hash = digest(new_cookie)
                 db.execute("INSERT INTO guests(digest) VALUES(?)", (guest_hash,))
+            source = db.execute(
+                "SELECT used FROM guest_ips WHERE digest=?", (ip_digest,)
+            ).fetchone()
+            # Missing client addresses cannot claim guest credit. Login still works.
+            used = max(row["used"] if row else 0, source["used"] if source else 0)
             user = None
             if session_cookie:
                 user = db.execute(
@@ -90,9 +130,10 @@ class Accounts:
                 ).fetchone()
         return Identity(
             guest_hash,
-            row["used"] if row else 0,
+            used if ip_digest else GUEST_LIMIT,
             user["id"] if user else None,
             user["username"] if user else None,
+            ip_digest,
         ), new_cookie
 
     def authenticate(self, actor, username, password, *, register):
@@ -143,7 +184,7 @@ class Accounts:
                 "INSERT INTO sessions VALUES(?,?,?)",
                 (digest(session), user_id, int(now) + SESSION_LIFETIME),
             )
-        return Identity(actor.guest, actor.used, user_id, username), session
+        return Identity(actor.guest, actor.used, user_id, username, actor.ip_digest), session
 
     def logout(self, cookie):
         with self.history.connection() as db:

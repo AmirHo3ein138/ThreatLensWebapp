@@ -39,7 +39,7 @@ export default function LoginDialog({ quota, done, close }) {
     </div>
     <form onSubmit={send} className="stack">
       <h2 id="dialog-title">{register ? 'ساخت حساب کاربری' : 'ورود به حساب کاربری'}</h2>
-      {quota && <p className="info">سه استعلام رایگان شما تمام شده است. برای ادامه وارد شوید یا حساب بسازید.</p>}
+      {quota && <p className="info">سهمیهٔ سه استعلام رایگان این مرورگر یا نشانی IP تمام شده است. برای ادامه وارد شوید یا حساب بسازید.</p>}
       <p className="muted">استعلام‌های مهمان این مرورگر پس از ورود به تاریخچهٔ حساب اضافه می‌شوند.</p>
       <label>نام کاربری
         <input name="username" dir="ltr" autoComplete="username" required minLength={3}

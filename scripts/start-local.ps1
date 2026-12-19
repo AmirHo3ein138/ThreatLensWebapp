@@ -19,7 +19,7 @@ Push-Location $projectRoot
 try {
     Write-Host "ThreatLens Webapp: http://127.0.0.1:$Port"
     Write-Host 'Press Ctrl+C to stop the local server.'
-    & $pythonExecutable -m uvicorn threatlens.main:app --host 127.0.0.1 --port $Port --no-access-log
+    & $pythonExecutable -m uvicorn threatlens.main:app --host 127.0.0.1 --port $Port --no-access-log --no-proxy-headers
     if ($LASTEXITCODE -ne 0) {
         throw "The web server exited with code $LASTEXITCODE."
     }

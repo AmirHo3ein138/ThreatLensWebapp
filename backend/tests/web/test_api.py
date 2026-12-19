@@ -78,8 +78,9 @@ class APITests(unittest.TestCase):
         self.network.start()
         self.addCleanup(self.network.stop)
 
-    def client(self, factory=FakeScanner, **kwargs):
-        return TestClient(create_app(config=self.config, scanner_factory=factory, **kwargs))
+    def client(self, factory=FakeScanner, peer="192.0.2.10", **kwargs):
+        app = create_app(config=self.config, scanner_factory=factory, **kwargs)
+        return TestClient(app, client=(peer, 50000))
 
     def register(self, client, username):
         credentials = {"username": username, "password": "a-test-passphrase"}
@@ -155,6 +156,7 @@ class APITests(unittest.TestCase):
                 self.assertEqual(response.status_code, 422)
                 self.assertNotIn("DO_NOT_ECHO", response.text)
             self.assertEqual(client.get("/api/scans").json()["total"], 0)
+            self.assertEqual(client.get("/api/session").json()["free_remaining"], 3)
             for query in ("limit=101", "limit=0", "offset=-1"):
                 self.assertEqual(client.get("/api/scans?" + query).status_code, 422)
             self.assertEqual(client.get("/api/scans/missing").status_code, 404)
@@ -200,6 +202,7 @@ class APITests(unittest.TestCase):
                 self.assertEqual(client.get(f"/api/scans/{first['id']}/export").status_code, 409)
                 full = client.post("/api/scans", json={"ioc": "example.org"})
                 self.assertEqual(full.status_code, 429)
+                self.assertEqual(client.get("/api/session").json()["free_remaining"], 1)
                 self.assertEqual(client.get("/api/scans").json()["total"], 2)
             finally:
                 release.set()
@@ -308,10 +311,124 @@ class APITests(unittest.TestCase):
                 db.execute("UPDATE sessions SET expires_at=0")
             self.assertIsNone(client.get("/api/session").json()["username"])
 
+    def test_clearing_cookies_keeps_source_limit_but_never_shares_ownership(self):
+        with self.client() as client:
+            client.get("/api/session")
+            first = self.scan(client, "example.com")
+            self.scan(client, "example.org")
+            client.cookies.clear()
+            self.assertEqual(client.get("/api/session").json()["free_remaining"], 1)
+            self.assertEqual(client.get("/api/scans").json()["total"], 0)
+            self.assertEqual(client.get(f"/api/scans/{first['id']}/export").status_code, 404)
+            self.scan(client, "example.net")
+            self.register(client, "alice")
+            self.assertEqual(client.get("/api/scans").json()["total"], 1)
+            self.assertEqual(client.get(f"/api/scans/{first['id']}").status_code, 404)
+            self.scan(client, "example.com")
+            self.assertEqual(client.post("/api/auth/logout").json()["free_remaining"], 0)
+
+        with self.client(peer="::ffff:192.0.2.10") as client:
+            self.assertEqual(client.get("/api/session").json()["free_remaining"], 0)
+            self.assertEqual(
+                client.post("/api/scans", json={"ioc": "example.net"}).status_code, 401
+            )
+            self.assertEqual(client.get("/api/scans").json()["total"], 0)
+            with client.app.state.scans.history.connection() as db:
+                rows = db.execute("SELECT digest,used FROM guest_ips").fetchall()
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(len(rows[0]["digest"]), 64)
+                self.assertEqual(rows[0]["used"], 3)
+                # The refused submission rolled back the new browser's charge.
+                self.assertEqual(db.execute("SELECT sum(used) FROM guests").fetchone()[0], 3)
+
+    def test_browser_and_ip_limits_are_independent_across_network_changes(self):
+        with self.client() as client:
+            client.get("/api/session")
+            browser = client.cookies.get("tl_browser")
+            self.scan(client, "example.org")
+            self.scan(client, "example.org")
+        with self.client(peer="2001:db8::1") as client:
+            client.cookies.set("tl_browser", browser)
+            self.assertEqual(client.get("/api/session").json()["free_remaining"], 1)
+            self.scan(client, "example.org")
+            self.assertEqual(
+                client.post("/api/scans", json={"ioc": "example.org"}).status_code, 401
+            )
+        with self.client(peer="2001:db8:0:0::1") as client:
+            self.assertEqual(client.get("/api/session").json()["free_remaining"], 2)
+        with self.client(peer="192.0.2.11") as client:
+            self.assertEqual(client.get("/api/session").json()["free_remaining"], 3)
+
+    def test_direct_mode_rejects_forwarded_headers_and_denies_credit_to_unknown_peers(self):
+        with self.client(peer="127.0.0.1") as client:
+            client.get("/api/session")
+            for name in ("X-Forwarded-For", "X-Real-IP", "Forwarded"):
+                response = client.post(
+                    "/api/scans", json={"ioc": "example.com"}, headers={name: "192.0.2.22"}
+                )
+                self.assertEqual(response.status_code, 400)
+            self.scan(client, "example.com")
+        with self.client(peer="::1") as client:
+            self.assertEqual(client.get("/api/session").json()["free_remaining"], 2)
+        with self.client(peer="unknown") as client:
+            self.assertEqual(client.get("/api/session").json()["free_remaining"], 0)
+            self.assertEqual(
+                client.post("/api/scans", json={"ioc": "example.org"}).status_code, 401
+            )
+            self.register(client, "alice")
+            self.scan(client, "example.org")
+
+    def test_concurrent_browsers_share_three_credits_and_roll_back_all_refusals(self):
+        with self.client() as client:
+            service = client.app.state.scans
+            actors = [service.accounts.identify(None, None, "192.0.2.10")[0] for _ in range(9)]
+
+            def submit(actor):
+                try:
+                    service.history.create("example.org", "Domain", actor)
+                    return 1
+                except QuotaExceeded:
+                    return 0
+
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                self.assertEqual(sum(pool.map(submit, actors)), 3)
+            with service.history.connection() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM scans").fetchone()[0], 3)
+                self.assertEqual(db.execute("SELECT sum(used) FROM guests").fetchone()[0], 3)
+                self.assertEqual(db.execute("SELECT used FROM guest_ips").fetchone()[0], 3)
+
+    def test_previous_browser_usage_survives_v2_upgrade_without_guessing_an_ip(self):
+        from threatlens.services.identity import digest
+
+        migrations = Path(history_module.__file__).parent / "migrations"
+        db = sqlite3.connect(self.path / "history.sqlite3")
+        try:
+            for name in ("001_initial.sql", "002_accounts.sql"):
+                db.executescript((migrations / name).read_text(encoding="utf-8"))
+            db.execute("PRAGMA user_version=2")
+            db.execute("INSERT INTO guests VALUES(?,2)", (digest("old-cookie"),))
+            db.commit()
+        finally:
+            db.close()
+        with self.client() as client:
+            client.cookies.set("tl_browser", "old-cookie")
+            self.assertEqual(client.get("/api/session").json()["free_remaining"], 1)
+            self.scan(client, "example.com")
+            client.cookies.clear()
+            self.assertEqual(client.get("/api/session").json()["free_remaining"], 2)
+
+    def test_missing_ip_key_cannot_silently_reset_existing_limits(self):
+        with self.client() as client:
+            client.get("/api/session")
+            self.scan(client, "example.com")
+        (self.path / "guest-ip.key").unlink()
+        with self.assertRaisesRegex(RuntimeError, "Restore guest-ip.key"), self.client():
+            pass
+
     def test_concurrent_guest_charges_are_atomic(self):
         with self.client() as client:
             service = client.app.state.scans
-            actor, _ = service.accounts.identify(None, None)
+            actor, _ = service.accounts.identify(None, None, "192.0.2.10")
 
             def submit(_):
                 try:
