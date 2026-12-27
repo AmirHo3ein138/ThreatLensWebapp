@@ -19,7 +19,7 @@ export default function DashboardPage({ session, askLogin, submit, busy }) {
       <h1>بررسی شاخص‌های تهدید</h1>
       <p>آدرس IP، دامنه، نشانی وب یا هش فایل را وارد کنید.</p>
       <SearchBox submit={submit} busy={busy} />
-      {locked ? <div className="limit-notice">سه استعلام رایگان شما تمام شده است.
+      {locked ? <div className="limit-notice">سهمیهٔ سه استعلام رایگان این مرورگر یا نشانی IP تمام شده است.
         <button className="text-btn" onClick={() => askLogin({ quota: true })}><LogIn />ورود برای ادامه</button>
       </div> : <div className="formats" dir="ltr">
         {['IPv4 / IPv6', 'Domain', 'URL', 'MD5', 'SHA-1', 'SHA-256'].map(v => <span key={v}>{v}</span>)}
